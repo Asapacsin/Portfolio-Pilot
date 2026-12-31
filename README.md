@@ -1,8 +1,17 @@
 # Portfolio Pilot
 
-Portfolio Pilot helps you decide how to invest a monthly contribution without selling existing holdings. Enter cash you already have in USD, money you plan to convert from another currency, or both. The dashboard estimates whole-share purchases, fees, the amount to exchange and the cash left over.
+Plan a monthly investment without selling existing holdings. Enter local currency, USD, or both to see which whole shares fit your targets, how much to exchange and what cash will remain after fees.
 
-It runs locally in your browser and starts with a fictional portfolio. You can try it without a spreadsheet, brokerage login or API key. Prices come from the demo or your Excel file. The app does not fetch live quotes or place orders.
+[Quick start](#quick-start) · [Try the $500 example](#try-the-500-example) · [Import an Excel portfolio](#import-an-excel-portfolio)
+
+![Strategy view showing a $500 budget, a plan for three CORE and two WAVE shares, and $248 left after fees](docs/screenshots/strategy.png)
+
+*All screenshots use the built-in fictional portfolio. The app runs locally without a brokerage login or API key. It uses saved prices and never places orders.*
+
+| Holdings | Performance |
+| --- | --- |
+| [![Holdings and theme allocation for three fictional stocks](docs/screenshots/holdings.png)](docs/screenshots/holdings.png) | [![Account value, gain after deposits and annualized return for the demo portfolio](docs/screenshots/performance.png)](docs/screenshots/performance.png) |
+| Check position weights and spot concentration by theme. | Separate deposits from investment gains and compare returns over time. |
 
 ## Quick start
 
