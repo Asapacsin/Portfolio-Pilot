@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.cache/
+*.xls*
+*.csv
+*.pdf
+*.zip
+*.png
+*.jpg
+*.log
+.env*
+private/
+.DS_Store
