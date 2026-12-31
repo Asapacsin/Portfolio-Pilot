@@ -1,30 +1,76 @@
 # Portfolio Pilot
 
-A local contribution planner with fictional examples. Enter existing USD, an amount in local currency, or both. Set the exchange rate in local units per USD before using your own figures. All prices and fees are illustrative.
+Portfolio Pilot helps you decide how to invest a monthly contribution without selling existing holdings. Enter cash you already have in USD, money you plan to convert from another currency, or both. The dashboard estimates whole-share purchases, fees, the amount to exchange and the cash left over.
 
-## Run locally
+It runs locally in your browser and starts with a fictional portfolio. You can try it without a spreadsheet, brokerage login or API key. Prices come from the demo or your Excel file. The app does not fetch live quotes or place orders.
 
-Use Node.js 24 and pnpm 10 or later.
+## Quick start
+
+Install [Node.js 24](https://nodejs.org/) and [pnpm](https://pnpm.io/installation) 10 or later. Run these commands in a terminal.
 
 ```sh
+git clone https://github.com/Asapacsin/Portfolio-Pilot.git
+cd Portfolio-Pilot
 pnpm install --frozen-lockfile
-pnpm test
 pnpm run build
 pnpm start
 ```
 
-Open http://127.0.0.1:4281 and try 500 in the USD field. Reload to return to the fictional demo. The server serves only HTML and JavaScript. Excel imports stay in the browser. Save strategy stores settings by file name in local browser storage. Keep workbooks and exported plans outside the repository.
+Open [the local dashboard](http://127.0.0.1:4281). Keep the terminal open while using the app. Press Ctrl+C to stop it. After the first build, Windows users can also start the server by double-clicking **Run Demo.cmd**.
 
-## Rules
+## Try the $500 example
 
-The fictional CORE ticker has first priority up to its editable target. Other stocks compete for remaining cash subject to allocation caps and positive valuation ratios strictly below their ceilings. The search is bounded and may leave cash unspent. Targets include unspent cash. No live prices or trading connection.
+1. Open **Strategy** and select **Local + USD**.
+2. Leave local currency blank and enter **500** in the USD field.
+3. Review the plan. With the original demo settings, you should see the following results.
 
-## Optional Excel import
+| Fictional stock | Planned shares | Share cost | Estimated fee | Why |
+| --- | ---: | ---: | ---: | --- |
+| CORE | 3 | $150 | $1 | Gets first priority up to its 40% target |
+| LEAF | 0 | $0 | $0 | Its P/E of 24 exceeds the ceiling of 18 |
+| WAVE | 2 | $100 | $1 | A third share would exceed its 30% target after fees |
 
-Choose Open Excel and confirm USD. Use a Holdings sheet with Ticker in A1 and Forward P/E in AP1. Start on row 2. Use A for symbol, B for name, C for theme, D for units, E for USD price, M for Forward PE or Forward PB, AP/AQ for current and ceiling P/E and AR/AS for P/B. Use Benchmark as the theme for excluded instruments. Use USD values only.
+The plan uses **$252** and leaves **$248** in cash. Try raising LEAF’s ceiling above 24 to see how the plan changes.
 
-For performance, use Asset History with Date in A5. Enter consecutive rows of dates, account values, net external flows and period returns from row 6. Enter zero for no flows. For annualized returns include EXTERNAL CASH FLOW LOG in column A below the history, followed by a header and dated deposit amounts in A and B.
+## Plan a monthly contribution
 
-## Origin
+- **Set the budget.** Enter only money available to invest. If you enter your full pay, set aside expenses and savings in the cost settings. Avoid counting the same cash in both fields.
+- **Check conversion and fees.** Replace the example exchange rate with the number of local currency units needed to buy one USD. Set the FX buffer, minimum commission, per-share fee and extra fees. The planner uses existing USD first and estimates how much local currency to reserve for the shortfall.
+- **Review your rules.** Set target weights and a P/E or P/B ceiling for each holding. A positive ratio must be strictly below its ceiling. A zero target excludes a stock from purchases. Targets include unspent investment cash and cannot total more than 100%.
+- **Review and export.** Compare projected weights including cash with stocks-only weights. Use **Export CSV** for a copy of the plan. Verify prices, exchange rates and actual fees before trading.
 
-Standalone browser adaptation of a custom dashboard developed alongside [Wealthfolio](https://github.com/wealthfolio/wealthfolio). No Wealthfolio host or add-on SDK is required. Review licensing and dependency notices before distribution.
+The demo gives the literal ticker CORE first priority. With no CORE row, eligible holdings compete without that preference. The planner searches for the largest purchase value within the remaining budget and targets. It prefers smaller squared dollar shortfalls on ties. A warning appears if the search limit prevents a complete comparison. **Direct cash simulation** uses a separate proportional calculation without FX or fees.
+
+## Import an Excel portfolio
+
+Choose **Open Excel**, select an `.xlsx` file and confirm the reporting currency. Use USD prices and values for the monthly planner. On a worksheet named **Holdings**, put the exact headers `Ticker` in A1 and `Forward P/E` in AP1. Start data on row 2 and use one row per ticker.
+
+| Columns | Contents |
+| --- | --- |
+| A, B, C | Ticker, company name, theme. Use `Benchmark` as the theme to exclude an index. |
+| D, E | Units owned and USD price per share |
+| M | `Forward PE` or `Forward PB` |
+| AP, AQ | Current forward P/E and its ceiling |
+| AR, AS | Current P/B and its ceiling |
+
+Save Excel after recalculating formulas. **Save strategy** stores preferences in this browser by file name. Reloading starts the fictional demo again. Reopen your file to use updated holdings and ratios.
+
+### Track performance
+
+On an optional **Asset History** worksheet, put `Date` in A5. From row 6, enter consecutive snapshots in ascending date order.
+
+| A | B | C | D |
+| --- | --- | --- | --- |
+| Date | Total USD account value including cash | Net external flow since the last snapshot | Period return as a decimal |
+
+Record deposits as positive amounts, withdrawals as negative amounts and no flow as zero. Buying a stock with existing account cash is an internal trade. For annualized XIRR, put `EXTERNAL CASH FLOW LOG` in column A below the snapshots, followed by one header row and then actual deposit dates and USD amounts in A and B. Include opening funding. XIRR requires a reconciled deposit history without withdrawals.
+
+**Performance** separates gains from contributions and shows linked Modified Dietz returns. Update Excel with actual trades and balances each month. A proposed purchase never changes your holdings.
+
+## Privacy and development
+
+The local server serves the app files. Excel imports are processed in the browser. Keep personal workbooks and exported plans outside the repository, especially when sharing changes. Saved settings can remain in browser storage on a shared computer.
+
+Run `pnpm test` for calculator and workbook tests. Run `pnpm run build` after source changes.
+
+This standalone browser app grew out of a custom dashboard developed alongside [Wealthfolio](https://github.com/wealthfolio/wealthfolio). It runs independently of the Wealthfolio host and add-on SDK.
