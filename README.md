@@ -2,16 +2,24 @@
 
 Plan monthly purchases or combine buys and sales in one batch. Enter local currency, USD, or both to see which whole shares fit your targets, how much to exchange and what cash will remain after fees.
 
-[Quick start](#quick-start) · [Try the $500 example](#try-the-500-example) · [Import an Excel portfolio](#import-an-excel-portfolio)
+[Quick start](#quick-start) · [Plan a batch](#plan-a-batch) · [Try the $500 example](#try-the-500-example) · [Import an Excel portfolio](#import-an-excel-portfolio)
 
-![Strategy view showing a $500 budget, a plan for three CORE and two WAVE shares, and $248 left after fees](docs/screenshots/strategy.png)
+[![Buy and sell suggestion showing a sale of three LEAF shares, purchases of one CORE and one WAVE, and $187 remaining](docs/screenshots/suggestion.jpg)](docs/screenshots/batch.jpg)
 
-*All screenshots use the built-in fictional portfolio. The app runs locally without a brokerage login or API key. It uses saved prices and never places orders.*
+*Fictional demo with $200 in cash. Select the image to see the full batch. Portfolio Pilot runs locally, uses saved prices and never places orders.*
+
+<details>
+<summary>Explore all four screens</summary>
+
+| Buy & sell | Strategy |
+| --- | --- |
+| [![Batch planner with a LEAF valuation alert and a 20% trim target](docs/screenshots/batch.jpg)](docs/screenshots/batch.jpg) | [![Monthly plan for three CORE and two WAVE shares with $248 remaining](docs/screenshots/strategy.jpg)](docs/screenshots/strategy.jpg) |
 
 | Holdings | Performance |
 | --- | --- |
-| [![Holdings and theme allocation for three fictional stocks](docs/screenshots/holdings.png)](docs/screenshots/holdings.png) | [![Account value, gain after deposits and annualized return for the demo portfolio](docs/screenshots/performance.png)](docs/screenshots/performance.png) |
-| Check position weights and spot concentration by theme. | Separate deposits from investment gains and compare returns over time. |
+| [![Three fictional holdings and their allocation by theme](docs/screenshots/holdings.jpg)](docs/screenshots/holdings.jpg) | [![Year in review, deposits, XIRR and account value chart](docs/screenshots/performance.jpg)](docs/screenshots/performance.jpg) |
+
+</details>
 
 ## Quick start
 
@@ -35,7 +43,7 @@ Open **Buy & sell**. Enter your new local currency budget and existing USD once.
 - **Trim to target** bypasses the valuation check and keeps at least one share for whole-share positions. Only **Sell all** closes a position.
 - **Buy if eligible** applies your purchase target and valuation ceiling. **Hold** leaves the position untouched.
 
-For a fictional example, select LEAF, choose **Trim to target** and set 20%. Compare the estimated proceeds and remaining weight with the **Sell all** preview. The demo starts with editable trim targets of 40% for CORE and 30% for other stocks.
+To reproduce the screenshot, enter **$200** in account cash, select **LEAF**, keep **Review sale**, set the P/E review level to **22** and trim to **20%**. The demo sells three LEAF shares and buys one each of CORE and WAVE. After $3 in fees, $187 remains. The demo starts with editable trim targets of 40% for CORE and 30% for other stocks.
 
 The planner sizes purchases using cash plus estimated net sale proceeds. It includes unused budget in portfolio weights and deducts estimated USD commissions. Check actual prices, fees and settlement before trading. Decisions reset on reload. **Save strategy** keeps targets and review thresholds locally.
 
