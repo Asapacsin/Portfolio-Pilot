@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   calculatePlan,
+  saleRuleError,
   balancedTargets,
   exclusion,
   monthlyDefaults,
@@ -10,13 +11,18 @@ import {
   historyEvaluation,
   type PortfolioData,
   type Rules,
+  type SaleChoices,
   type StockRule,
 } from "./model";
 import { readWorkbook } from "./workbook";
+import { SalePlanner } from "./SalePlanner";
+import { ActivityReview, ReviewSelector, SnapshotNotes } from "./ReviewPanels";
+import { reviewPeriod, refreshRules, type ReviewRange } from "./review";
 import styles from "./styles.css";
 
 export interface DashboardBridge {
   load?: () => Promise<PortfolioData>;
+  refresh?: (revision: string) => Promise<PortfolioData | null>;
   readSettings: () => Promise<string | null>;
   saveSettings: (value: string) => Promise<void>;
 }
@@ -28,7 +34,7 @@ const emptyData: PortfolioData = {
   history: [],
   warnings: [],
 };
-const tabs = ["Holdings", "Performance", "Strategy"] as const;
+const tabs = ["Holdings", "Performance", "Strategy", "Buy & sell"] as const;
 type Tab = (typeof tabs)[number];
 
 type Terms = Pick<
@@ -68,6 +74,9 @@ function parseSettings(raw: string | null): Settings {
         typeof fields.target !== "string" ||
         typeof fields.ratio !== "string" ||
         typeof fields.ceiling !== "string" ||
+        (fields.trimTo !== undefined && typeof fields.trimTo !== "string") ||
+        (fields.reviewAt !== undefined &&
+          typeof fields.reviewAt !== "string") ||
         (fields.metric !== "P/E" && fields.metric !== "P/B")
       ) {
         throw new Error("Invalid saved stock rule.");
@@ -80,7 +89,12 @@ function parseSettings(raw: string | null): Settings {
 export function App({ bridge }: { bridge: DashboardBridge }) {
   const [data, setData] = useState(emptyData);
   const [rules, setRules] = useState<Rules>({});
+  const [sales, setSales] = useState<SaleChoices>({});
+  const [includeBuys, setIncludeBuys] = useState(true);
+  const [selectedOnly, setSelectedOnly] = useState(false);
   const [tab, setTab] = useState<Tab>("Strategy");
+  const [range, setRange] = useState<ReviewRange>("All time");
+  const [syncError, setSyncError] = useState(false);
   const [budget, setBudget] = useState("");
   const [monthly, setMonthly] = useState(true);
   const [inputs, setInputs] = useState(monthlyDefaults);
@@ -96,6 +110,11 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   function adopt(next: PortfolioData, stored: Settings, automatic = false) {
+    setSales({});
+    setIncludeBuys(true);
+    setSelectedOnly(false);
+    setRange("All time");
+    setSyncError(false);
     setData(next);
     setMonthly(
       next.currency === "USD" && next.source !== "Wealthfolio accounts",
@@ -178,6 +197,46 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
     };
   }, [bridge]);
 
+  // A manually opened file has no server revision, even with the same name.
+  useEffect(() => {
+    const { revision } = data;
+    const refresh = bridge.refresh;
+    if (!refresh || !revision || busy || tab !== "Performance") return;
+    let active = true,
+      pending = false;
+    const generation = sourceGeneration.current;
+    const check = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const next = await refresh(revision);
+        if (!active || generation !== sourceGeneration.current) return;
+        setSyncError(false);
+        if (!next) return;
+        const saved = settingsRef.current.rules[next.source] ?? {};
+        setRules((current) => refreshRules(data, next, current, saved));
+        setSales({});
+        setData({ ...next, currency: data.currency });
+        setCalculated(false);
+        setMessage(
+          "Excel updated. Review and holdings refreshed. Check any manual strategy overrides before trading.",
+        );
+      } catch {
+        if (active) setSyncError(true);
+      } finally {
+        pending = false;
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 10000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [bridge, busy, data, tab]);
+
   async function importFile(file: File) {
     const generation = ++sourceGeneration.current;
     setBusy(true);
@@ -209,6 +268,14 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   }
 
   async function saveStrategy() {
+    for (const p of data.positions) {
+      if (exclusion(p) || !p.units) continue;
+      const issue = saleRuleError(p, rules[p.id]);
+      if (issue) {
+        setError(`Buy & sell · ${p.symbol} · ${issue}`);
+        return;
+      }
+    }
     const { rate, minimum, perShare, buffer, extra } = inputs;
     const check = calculatePlan(
       data,
@@ -302,13 +369,16 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
     monthly ? inputs : undefined,
   );
   const settlement = plan.settlement;
-  const history = historyEvaluation(data.history, data.deposits);
+  const overall = historyEvaluation(data.history, data.deposits);
+  const reviewing =
+    tab === "Performance" && data.source !== "Wealthfolio accounts";
+  const period = reviewPeriod(overall.sorted, reviewing ? range : "All time");
+  const history = reviewing && range !== "All time" ? period : overall;
   const total = data.positions.every((p) => p.value !== null)
     ? data.positions.reduce((s, p) => s + p.value!, 0)
     : null;
   const byId = new Map(plan.lines.map((line) => [line.id, line]));
   const latest = history.sorted.at(-1);
-  const first = history.sorted[0];
   const held = data.positions.filter((p) => p.units > 0);
   const topTwo = held
     .map((p) => p.value ?? 0)
@@ -472,7 +542,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
               className={tab === item ? "nav active" : "nav"}
               onClick={() => setTab(item)}
             >
-              <span aria-hidden="true">{["◫", "↗", "◎"][index]}</span>
+              <span aria-hidden="true">{["◫", "↗", "◎", "↘"][index]}</span>
               {item}
             </button>
           ))}
@@ -490,9 +560,11 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
             <h1>
               {tab === "Strategy"
                 ? "Monthly purchase plan"
-                : tab === "Performance"
-                  ? "Your investment history"
-                  : "Your portfolio at a glance"}
+                : tab === "Buy & sell"
+                  ? "Plan your trades"
+                  : tab === "Performance"
+                    ? "Your investment history"
+                    : "Your portfolio at a glance"}
             </h1>
             <p className="subtitle">
               {data.source
@@ -557,6 +629,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                   value={data.currency}
                   onChange={(event) => {
                     setData({ ...data, currency: event.target.value });
+                    setSales({});
                     setMonthly(event.target.value === "USD");
                     setCurrencyConfirmed(false);
                     setCalculated(false);
@@ -589,6 +662,36 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                 Use this currency for holdings and history
               </label>
             </div>
+            {tab === "Buy & sell" && (
+              <SalePlanner
+                choices={sales}
+                setChoices={setSales}
+                includeBuys={includeBuys}
+                setIncludeBuys={setIncludeBuys}
+                selectedOnly={selectedOnly}
+                setSelectedOnly={setSelectedOnly}
+                setInputs={setInputs}
+                localAmount={localAmount}
+                key={sourceGeneration.current + data.currency}
+                data={planningData}
+                rules={rules}
+                inputs={inputs}
+                updateRule={updateRule}
+                save={saveStrategy}
+                busy={busy}
+                confirmed={currencyConfirmed}
+                money={money}
+                percent={percent}
+                quantity={quantity}
+                editStrategy={() => setTab("Strategy")}
+                overrides={prices}
+                setPrice={(id, value) => {
+                  setPrices({ ...prices, [id]: value });
+                  setCalculated(false);
+                }}
+                savedPositions={data.positions}
+              />
+            )}
             {tab === "Holdings" && (
               <>
                 <div className="stats">
@@ -687,80 +790,121 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
             )}
             {tab === "Performance" && (
               <>
-                <div className="stats">
-                  <Stat
-                    label="Latest account value"
-                    value={money(latest?.value ?? null)}
-                  />
-                  <Stat
-                    label="Gain after recorded cash flows"
-                    value={money(history.gain)}
-                  />
-                  <Stat
-                    label={
-                      data.performance
-                        ? "Time-weighted return"
-                        : "Linked Modified Dietz return"
-                    }
-                    value={percent(
-                      data.performance?.twr ?? history.linkedReturn,
+                {reviewing && (
+                  <>
+                    <p className="muted">
+                      {data.revision
+                        ? "Linked Excel file · Checks for saved changes every 10 seconds while this view is open."
+                        : "Excel snapshot · Reopen the file to see saved changes."}
+                    </p>
+                    {syncError && (
+                      <div role="alert" className="notice error">
+                        Excel could not refresh. Showing the last loaded
+                        version. Check the file and local server.
+                      </div>
                     )}
+                    {data.reviewIssues?.map((issue) => (
+                      <div key={issue} role="alert" className="notice error">
+                        {issue}
+                      </div>
+                    ))}
+                    <ReviewSelector
+                      data={data}
+                      points={overall.sorted}
+                      period={period}
+                      range={range}
+                      select={setRange}
+                      money={money}
+                      percent={percent}
+                    />
+                  </>
+                )}
+                {(!reviewing || period.measured) && (
+                  <div className="stats">
+                    <Stat
+                      label="Closing account value"
+                      value={money(latest?.value ?? null)}
+                    />
+                    <Stat
+                      label="Gain after recorded cash flows"
+                      value={money(history.gain)}
+                    />
+                    <Stat
+                      label={
+                        data.performance
+                          ? "Time-weighted return"
+                          : "Linked Modified Dietz return"
+                      }
+                      value={percent(
+                        data.performance?.twr ?? history.linkedReturn,
+                      )}
+                    />
+                    <Stat
+                      label={
+                        data.performance
+                          ? "Money-weighted return"
+                          : "Net external flows"
+                      }
+                      value={
+                        data.performance
+                          ? percent(data.performance.moneyWeighted)
+                          : money(period.net)
+                      }
+                    />
+                  </div>
+                )}
+                {reviewing && (
+                  <ActivityReview
+                    data={data}
+                    period={period}
+                    money={money}
+                    percent={percent}
                   />
-                  <Stat
-                    label={
-                      data.performance
-                        ? "Money-weighted return"
-                        : "Recorded period"
-                    }
-                    value={
-                      data.performance
-                        ? percent(data.performance.moneyWeighted)
-                        : first && latest
-                          ? `${first.date} – ${latest.date}`
-                          : "—"
-                    }
-                  />
-                </div>
+                )}
                 {history.sorted.length > 0 ? (
                   <>
-                    {!data.performance && history.capital !== null && (
+                    {!data.performance &&
+                      range === "All time" &&
+                      history.capital !== null && (
+                        <section className="panel">
+                          <h2>What your money earned</h2>
+                          <div className="stats compact">
+                            <Stat
+                              label="Opening value + net flows"
+                              value={money(history.capital)}
+                            />
+                            <Stat
+                              label="Gain ÷ contributed capital"
+                              value={
+                                history.capital > 0 && history.gain !== null
+                                  ? percent(history.gain / history.capital)
+                                  : "—"
+                              }
+                            />
+                            <Stat
+                              label="Annualized return · XIRR"
+                              value={percent(history.xirr)}
+                            />
+                          </div>
+                          <p className="muted">
+                            XIRR uses actual deposit dates. It appears when the
+                            deposit log reconciles with every snapshot and has
+                            no withdrawals. The linked return compounds period
+                            returns to reduce the impact of deposits.
+                          </p>
+                        </section>
+                      )}
+                    {history.sorted.length > 1 && (
                       <section className="panel">
-                        <h2>What your money earned</h2>
-                        <div className="stats compact">
-                          <Stat
-                            label="Opening value + net flows"
-                            value={money(history.capital)}
-                          />
-                          <Stat
-                            label="Gain ÷ contributed capital"
-                            value={
-                              history.capital > 0 && history.gain !== null
-                                ? percent(history.gain / history.capital)
-                                : "—"
-                            }
-                          />
-                          <Stat
-                            label="Annualized return · XIRR"
-                            value={percent(history.xirr)}
-                          />
+                        <div className="panel-title">
+                          <h2>Account value over time</h2>
+                          <span className="muted">
+                            Includes deposits and withdrawals
+                          </span>
                         </div>
-                        <p className="muted">
-                          XIRR uses actual deposit dates. It appears when the
-                          deposit log reconciles with every snapshot and has no
-                          withdrawals. The linked return compounds period
-                          returns to reduce the impact of deposits.
-                        </p>
+                        <HistoryChart points={history.sorted} money={money} />
                       </section>
                     )}
-                    <section className="panel">
-                      <div className="panel-title">
-                        <h2>Account value over time</h2>
-                        <span className="muted">
-                          Includes deposits and withdrawals
-                        </span>
-                      </div>
-                      <HistoryChart points={history.sorted} money={money} />
-                    </section>
                     <section className="panel">
                       <h2>Recorded snapshots</h2>
                       {!data.performance && (
@@ -769,7 +913,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                           in Asset History. Enter date, account value including
                           cash, and net external flows in A–C. Use 0 for no
                           flows. Add each deposit or withdrawal to the dated
-                          external cash flow log, then save and reopen the file.
+                          external cash flow log, then save.
                         </p>
                       )}
                       <p className="muted">
@@ -786,6 +930,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                               <th>External cash flow</th>
                               <th>Period gain</th>
                               <th>Period return</th>
+                              {reviewing && <th>Reasons &amp; sources</th>}
                             </tr>
                           </thead>
                           <tbody>
@@ -793,11 +938,20 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                               <tr key={point.date}>
                                 <td>{point.date}</td>
                                 <td>{money(point.value)}</td>
-                                <td>{money(point.flow)}</td>
+                                <td>
+                                  {i === 0 && reviewing && range !== "All time"
+                                    ? "Opening balance"
+                                    : money(point.flow)}
+                                </td>
                                 <td>
                                   {money(history.periods[i - 1]?.gain ?? null)}
                                 </td>
-                                <td>{percent(point.returnRate)}</td>
+                                <td>{percent(i ? point.returnRate : null)}</td>
+                                {reviewing && (
+                                  <td>
+                                    <SnapshotNotes point={point} />
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>
@@ -805,15 +959,15 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                       </div>
                     </section>
                   </>
-                ) : (
+                ) : overall.sorted.length === 0 ? (
                   <section className="panel empty">
                     <h2>History is unavailable</h2>
                     <p>
                       Add dated account values and cash flows to Asset History,
-                      then reopen the workbook.
+                      then reopen the saved workbook.
                     </p>
                   </section>
-                )}
+                ) : null}
               </>
             )}
             {tab === "Strategy" && (
@@ -837,6 +991,12 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                       }}
                     >
                       Direct cash simulation
+                    </button>
+                    <button
+                      className="button secondary"
+                      onClick={() => setTab("Buy & sell")}
+                    >
+                      Include sales
                     </button>
                   </div>
                 )}
@@ -887,7 +1047,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                     </div>
                     <details>
                       <summary>
-                        Illustrative costs · {inputs.rate} Local/USD ·{" "}
+                        Exchange and fee estimates · {inputs.rate} Local/USD ·{" "}
                         {inputs.buffer}% buffer ·{" "}
                         {money(numberInput(inputs.minimum))} minimum fee{" "}
                         {Number(inputs.reserve) > 0
@@ -907,9 +1067,8 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                         ).map((field) => fundingField(field))}
                       </div>
                       <p className="muted">
-                        Enter your bank’s USD selling rate in local currency.
-                        Demo fees assume one fill per order. Confirm your actual
-                        fees before using the estimates.
+                        Enter your own exchange rate and commission schedule.
+                        The demo rates and fees are illustrative.
                       </p>
                     </details>
                     <p className="muted">
@@ -919,9 +1078,8 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                     </p>
                     {!inputs.pay && !inputs.usd && (
                       <p className="muted">
-                        Demo uses fictional data. Select Open Excel to import
-                        your own file. Enter a budget above to see share counts
-                        and the amount to exchange.
+                        Update Excel and reopen here each month. Enter a budget
+                        above to see share counts and the amount to exchange.
                       </p>
                     )}
                   </section>
@@ -1076,6 +1234,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                                       .value as StockRule["metric"],
                                     ratio: "",
                                     ceiling: "",
+                                    reviewAt: "",
                                   })
                                 }
                               >
@@ -1389,4 +1548,3 @@ function HistoryChart({
     </div>
   );
 }
-

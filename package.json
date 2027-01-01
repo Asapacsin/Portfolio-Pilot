@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "test": "node --experimental-strip-types --test src/model.test.ts src/workbook.test.ts",
+    "test": "node --experimental-strip-types --test src/model.test.ts src/workbook.test.ts src/review.test.ts",
     "start": "node server.mjs"
   },
   "dependencies": {

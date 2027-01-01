@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   calculatePlan,
+  tradeBatch,
+  previewSale,
+  saleAccount,
+  saleReview,
+  saleRuleError,
+  trimTarget,
   balancedTargets,
   monthlyDefaults,
   funding,
@@ -44,6 +50,160 @@ function fixture(): PortfolioData {
     ],
   };
 }
+
+test("sell reviews are opt-in for each metric and independent of buy targets", () => {
+  const data = fixture();
+  data.positions[0].symbol = "CORE";
+  const rules = defaultRules(data.positions);
+  assert.equal(trimTarget(data.positions[0], rules.A), "40");
+  assert.equal(trimTarget(data.positions[1], rules.B), "30");
+  for (const p of data.positions) {
+    const rule = rules[p.id];
+    assert.equal(saleReview(rule), "No alert");
+    rule.reviewAt = rule.ratio;
+    assert.equal(saleReview(rule), "Review now");
+    rule.reviewAt = rule.ceiling;
+    assert.equal(saleReview(rule), "Below level");
+    rule.reviewAt = "1";
+    assert.equal(saleReview(rule), "Review now");
+    rule.ratio = "-1";
+    assert.equal(saleReview(rule), "Check ratio");
+    rule.reviewAt = "0";
+    assert.ok(saleRuleError(p, rule));
+    rule.reviewAt = "";
+    rule.trimTo = "30";
+    assert.equal(trimTarget(p, rule), "30");
+    assert.equal(rule.target, "");
+  }
+});
+
+test("trim keeps proceeds, accounts for fees and ignores new pay", () => {
+  const data = fixture();
+  const p = data.positions[0];
+  const account = saleAccount(data, { ...monthlyDefaults, pay: "10000" }, "");
+  const trim = previewSale(account, p, "trim", "46");
+  assert.equal(trim.shares, 2);
+  assert.equal(trim.remaining, 4);
+  assert.equal(trim.net, 199);
+  assert.equal(trim.weight, 400 / 999);
+  assert.equal(trim.oneFewerWeight, 500 / 999);
+  assert.equal(previewSale(account, p, "trim", "50").shares, 2);
+  const noFees = { ...monthlyDefaults, minimum: "0", perShare: "0" };
+  assert.equal(
+    previewSale(saleAccount(data, noFees, ""), p, "trim", "50").shares,
+    1,
+  );
+  const withCash = saleAccount(data, monthlyDefaults, "500");
+  assert.match(previewSale(withCash, p, "trim", "46").error!, /No sale/);
+  assert.equal(previewSale(withCash, p, "trim", "35").shares, 1);
+  assert.equal(p.units, 6);
+});
+
+test("only an explicit exit can clear the holding", () => {
+  const data = fixture();
+  const p = data.positions[0];
+  const account = saleAccount(data, monthlyDefaults, "");
+  for (const target of ["", "abc", "-1", "0", "101", "5", "60"]) {
+    assert.ok(previewSale(account, p, "trim", target).error);
+  }
+  const exit = previewSale(account, p, "all", "");
+  assert.equal(exit.shares, 6);
+  assert.equal(exit.remaining, 0);
+  assert.equal(exit.net, 599);
+  assert.equal(exit.weight, 0);
+  assert.equal(exit.oneFewerWeight, null);
+  assert.ok(saleAccount(data, monthlyDefaults, "-1").error);
+  data.positions[1].value = null;
+  assert.ok(saleAccount(data, monthlyDefaults, "").error);
+});
+
+test("batch combines new cash and proceeds without a round trip or double count", () => {
+  const data = fixture(),
+    rules = defaultRules(data.positions);
+  rules.A.target = "20";
+  rules.B.target = "80";
+  rules.A.trimTo = "44";
+  const batch = tradeBatch(
+    data,
+    rules,
+    { ...monthlyDefaults, usd: "10", pay: "102" },
+    { A: "trim", B: "buy" },
+    true,
+    true,
+  );
+  assert.ok(batch.lines);
+  assert.equal(batch.lines[0].sold, 2);
+  assert.equal(batch.lines[0].bought, 0);
+  assert.equal(batch.lines[1].bought, 3);
+  assert.equal(batch.fees, 2);
+  assert.equal(batch.buys.settlement?.convert, 92);
+  assert.equal(batch.cashLeft, 8);
+  assert.equal(batch.after, 1108);
+  assert.equal(batch.lines[0].weight, 400 / batch.after);
+  assert.equal(batch.lines[1].weight, 700 / batch.after);
+  assert.equal(data.positions[0].units, 6);
+  assert.equal(rules.A.target, "20");
+});
+
+test("multiple sells use the combined fees to size a borderline trim", () => {
+  const data = fixture(),
+    rules = defaultRules(data.positions);
+  rules.A.trimTo = "50.08";
+  const batch = tradeBatch(
+    data,
+    rules,
+    monthlyDefaults,
+    { A: "suggest", B: "all" },
+    false,
+  );
+  assert.ok(batch.lines);
+  assert.equal(batch.lines[0].sold, 2);
+  assert.equal(batch.lines[1].sold, 4);
+  assert.equal(batch.lines[1].weight, 0);
+  assert.equal(batch.cashLeft, 598);
+  assert.equal(batch.after, 998);
+  assert.ok(batch.lines[0].alternative! > 0.5008);
+});
+
+test("manual holds, valuation gates and selection limits are respected", () => {
+  const data = fixture(),
+    rules = defaultRules(data.positions);
+  rules.A.reviewAt = "21";
+  rules.B.target = "100";
+  rules.A.target = "0";
+  const inputs = { ...monthlyDefaults, usd: "250" };
+  const choices = { A: "suggest" } as const;
+  const restricted = tradeBatch(data, rules, inputs, choices, true, true);
+  assert.ok(restricted.lines);
+  assert.equal(restricted.lines.length, 1);
+  assert.match(restricted.lines[0].reason, /below your review/);
+  assert.equal(restricted.fees, 0);
+  const open = tradeBatch(data, rules, inputs, choices, true);
+  assert.equal(open.lines?.[1].bought, 2);
+  assert.equal(
+    tradeBatch(data, rules, inputs, { B: "hold" }, true).buys?.cost,
+    0,
+  );
+  assert.equal(
+    tradeBatch(data, rules, inputs, { B: "buy" }, false).buys?.cost,
+    0,
+  );
+  assert.ok(
+    tradeBatch(data, rules, { ...inputs, usd: "-50" }, choices, true).error,
+  );
+});
+
+test("buy fees cannot push trims above the requested weight", () => {
+  const data = fixture(),
+    rules = defaultRules(data.positions);
+  rules.A.trimTo = "40.06";
+  rules.B.target = "100";
+  const batch = tradeBatch(data, rules, monthlyDefaults, { A: "trim" }, true);
+  assert.ok(batch.lines);
+  assert.equal(batch.lines[0].sold, 2);
+  assert.equal(batch.buys.cost, 0);
+  assert.ok(batch.lines[0].weight <= 0.4006);
+});
 
 test("blocks P/E and P/B at the ceiling and above, permits just below", () => {
   for (const id of ["A", "B"]) {

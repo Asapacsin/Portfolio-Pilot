@@ -11,3 +11,9 @@ dist/
 .env*
 private/
 .DS_Store
+
+*.review.json
+review-brief.json
+*.tsv
+*.ofx
+*.qfx

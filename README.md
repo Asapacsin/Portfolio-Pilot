@@ -1,6 +1,6 @@
 # Portfolio Pilot
 
-Plan a monthly investment without selling existing holdings. Enter local currency, USD, or both to see which whole shares fit your targets, how much to exchange and what cash will remain after fees.
+Plan monthly purchases or combine buys and sales in one batch. Enter local currency, USD, or both to see which whole shares fit your targets, how much to exchange and what cash will remain after fees.
 
 [Quick start](#quick-start) · [Try the $500 example](#try-the-500-example) · [Import an Excel portfolio](#import-an-excel-portfolio)
 
@@ -26,6 +26,18 @@ pnpm start
 ```
 
 Open [the local dashboard](http://127.0.0.1:4281). Keep the terminal open while using the app. Press Ctrl+C to stop it. After the first build, Windows users can also start the server by double-clicking **Run Demo.cmd**.
+
+## Plan a batch
+
+Open **Buy & sell**. Enter your new local currency budget and existing USD once. Select several stocks and set a decision for each. Unselected stocks follow your buy rules unless you check **Only trade selected stocks**. Turn off **Include purchases** to preview just the sales.
+
+- **Review sale** suggests a trim above the target weight. An optional P/E or P/B threshold also requires the ratio to reach that level. A blank threshold uses weight alone.
+- **Trim to target** bypasses the valuation check and keeps at least one share for whole-share positions. Only **Sell all** closes a position.
+- **Buy if eligible** applies your purchase target and valuation ceiling. **Hold** leaves the position untouched.
+
+For a fictional example, select LEAF, choose **Trim to target** and set 20%. Compare the estimated proceeds and remaining weight with the **Sell all** preview. The demo starts with editable trim targets of 40% for CORE and 30% for other stocks.
+
+The planner sizes purchases using cash plus estimated net sale proceeds. It includes unused budget in portfolio weights and deducts estimated USD commissions. Check actual prices, fees and settlement before trading. Decisions reset on reload. **Save strategy** keeps targets and review thresholds locally.
 
 ## Try the $500 example
 
@@ -75,6 +87,8 @@ On an optional **Asset History** worksheet, put `Date` in A5. From row 6, enter 
 Record deposits as positive amounts, withdrawals as negative amounts and no flow as zero. Buying a stock with existing account cash is an internal trade. For annualized XIRR, put `EXTERNAL CASH FLOW LOG` in column A below the snapshots, followed by one header row and then actual deposit dates and USD amounts in A and B. Include opening funding. XIRR requires a reconciled deposit history without withdrawals.
 
 **Performance** separates gains from contributions and shows linked Modified Dietz returns. Update Excel with actual trades and balances each month. A proposed purchase never changes your holdings.
+
+Select a year or rolling window to review performance. Add optional index levels in columns E and G of Asset History and notes in a column with the row 5 header Reason. A Review Log sheet can use Date, Subject, Action, Reason, Source, Fee, FX cost and Rule followed as row 1 headers. Historical stock comparisons use present quantities and illustrate price changes rather than realized trading returns.
 
 ## Privacy and development
 

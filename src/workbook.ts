@@ -17,12 +17,21 @@ function text(cell: ExcelJS.Cell): string {
   return cell.text.trim();
 }
 
+function note(cell: ExcelJS.Cell) {
+  const value = cell.note;
+  return (
+    typeof value === "string"
+      ? value
+      : (value?.texts?.map((t) => t.text).join("") ?? "")
+  ).trim();
+}
+
 function dateKey(cell: ExcelJS.Cell): string | null {
   if (cell.value instanceof Date) return cell.value.toISOString().slice(0, 10);
   if (cell.result instanceof Date)
     return cell.result.toISOString().slice(0, 10);
   const number = numeric(cell);
-  if (number !== null)
+  if (number !== null && number > 0 && number < 2958466)
     return new Date(Date.UTC(1899, 11, 30) + number * 86400000)
       .toISOString()
       .slice(0, 10);
@@ -35,6 +44,103 @@ function dateKey(cell: ExcelJS.Cell): string | null {
     parsed.toISOString().startsWith(key)
     ? key
     : null;
+}
+
+function readJournal(sheet: ExcelJS.Worksheet, data: PortfolioData) {
+  const headers = [
+    "Date",
+    "Subject",
+    "Action",
+    "Reason",
+    "Source",
+    "Fee",
+    "FX cost",
+    "Rule followed",
+  ];
+  const issues = (data.reviewIssues ??= []);
+  if (
+    headers
+      .slice(0, 5)
+      .some(
+        (name, i) =>
+          text(sheet.getRow(1).getCell(i + 1)).toLowerCase() !==
+          name.toLowerCase(),
+      )
+  ) {
+    issues.push(
+      "Check Review Log headers A1:E1. Expected Date, Subject, Action, Reason, Source.",
+    );
+    return;
+  }
+  data.journal = [];
+  sheet.eachRow((row, i) => {
+    if (i === 1 || !row.hasValues) return;
+    const date = dateKey(row.getCell(1));
+    const subject = text(row.getCell(2)),
+      action = text(row.getCell(3)),
+      reason = text(row.getCell(4));
+    if (!date || !(subject || action || reason)) {
+      issues.push(
+        `Skipped Review Log row ${i}. Check the date and description.`,
+      );
+      return;
+    }
+    function optional(column: number) {
+      const cell = row.getCell(column);
+      if (!text(cell)) return "";
+      if (
+        text(sheet.getRow(1).getCell(column)).toLowerCase() ===
+        headers[column - 1].toLowerCase()
+      )
+        return text(cell);
+      issues.push(
+        `Check the ${headers[column - 1]} header for Review Log ${cell.address}.`,
+      );
+      return "";
+    }
+    function cost(column: number) {
+      if (!optional(column)) return null;
+      const value = numeric(row.getCell(column));
+      if (value !== null && value >= 0) return value;
+      issues.push(
+        `Check the cost in Review Log ${row.getCell(column).address}.`,
+      );
+      return null;
+    }
+    data.journal!.push({
+      date,
+      subject,
+      action,
+      reason,
+      source: text(row.getCell(5)),
+      fee: cost(6),
+      fxCost: cost(7),
+      rule: optional(8),
+    });
+  });
+}
+
+function readAllocations(sheet: ExcelJS.Worksheet, data: PortfolioData) {
+  const section = sheet
+    .getColumn(1)
+    .values.findIndex((v) => v === "PORTFOLIO ALLOCATION HISTORY");
+  if (section < 1) return;
+  const columns = new Map<number, string>();
+  sheet.getRow(section + 1).eachCell((cell, i) => {
+    const match = text(cell).match(/^(.+?)\s*%$/);
+    if (match) columns.set(i, match[1]);
+  });
+  data.allocations = [];
+  for (let i = section + 2; i <= sheet.rowCount; i++) {
+    const date = dateKey(sheet.getCell(`A${i}`));
+    if (!date) break;
+    const weights: Record<string, number> = {};
+    for (const [col, symbol] of columns) {
+      const weight = numeric(sheet.getRow(i).getCell(col));
+      if (weight !== null) weights[symbol] = weight;
+    }
+    if (Object.keys(weights).length) data.allocations.push({ date, weights });
+  }
 }
 
 export async function readWorkbook(
@@ -95,8 +201,48 @@ export async function readWorkbook(
       ceiling: numeric(row.getCell(metric === "P/B" ? 45 : 43)),
     });
   });
+  const series = workbook.getWorksheet("Portfolio Series");
+  if (series && text(series.getCell("A6")) === "Month end") {
+    const columns = new Map<number, string>();
+    const symbols = new Set(
+      data.positions
+        .filter(
+          (p) => p.units > 0 && !p.quoteCurrency && p.theme !== "Benchmark",
+        )
+        .map((p) => p.symbol),
+    );
+    series.getRow(6).eachCell((cell, i) => {
+      const symbol = text(cell);
+      if (symbols.has(symbol)) columns.set(i, symbol);
+    });
+    data.stockPrices = [];
+    for (let i = 7; i <= series.rowCount; i++) {
+      const row = series.getRow(i);
+      const date = dateKey(row.getCell(1));
+      if (!date) continue;
+      const prices: Record<string, number> = {};
+      for (const [col, symbol] of columns) {
+        const price = numeric(row.getCell(col));
+        if (price !== null && price > 0) prices[symbol] = price;
+      }
+      if (Object.keys(prices).length) data.stockPrices.push({ date, prices });
+    }
+  }
+  const journal = workbook.getWorksheet("Review Log");
+  if (journal) readJournal(journal, data);
   const history = workbook.getWorksheet("Asset History");
   if (history && text(history.getCell("A5")) === "Date") {
+    readAllocations(history, data);
+    const label = (column: number) => text(history.getRow(5).getCell(column));
+    const sp = /s&p 500/i.test(label(5)),
+      ndx = /nasdaq[- ]100/i.test(label(7));
+    const reasons: number[] = [];
+    history.getRow(5).eachCell((cell, column) => {
+      if (
+        /reason|rationale|review|comment|notes?|explanation/i.test(text(cell))
+      )
+        reasons.push(column);
+    });
     for (let row = 6; row <= history.rowCount; row++) {
       const date = dateKey(history.getCell(`A${row}`));
       const value = numeric(history.getCell(`B${row}`));
@@ -113,9 +259,36 @@ export async function readWorkbook(
         data.warnings.push(`The account value for ${date} is missing.`);
         break;
       }
+      const notes = [];
+      for (const column of new Set([
+        ...reasons,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+      ])) {
+        const cell = history.getRow(row).getCell(column);
+        const body = [reasons.includes(column) ? text(cell) : "", note(cell)]
+          .filter(Boolean)
+          .join("\n");
+        if (body)
+          notes.push({ cell: cell.address, label: label(column), text: body });
+      }
       data.history.push({
         date,
         value,
+        sp500: sp ? numeric(history.getCell(`E${row}`)) : null,
+        nasdaq: ndx ? numeric(history.getCell(`G${row}`)) : null,
+        notes,
         flow: numeric(history.getCell(`C${row}`)),
         returnRate: numeric(history.getCell(`D${row}`)),
       });
@@ -129,7 +302,11 @@ export async function readWorkbook(
         const date = dateKey(history.getCell(`A${i}`));
         const amount = numeric(history.getCell(`B${i}`));
         if (!date || amount === null) break;
-        data.deposits.push({ date, amount });
+        data.deposits.push({
+          date,
+          amount,
+          note: text(history.getCell(`C${i}`)),
+        });
       }
     }
     // New rows can use explicit flows without extending the workbook's fixed
@@ -147,7 +324,7 @@ export async function readWorkbook(
         point.flow === null ||
         (entries.length && Math.abs(point.flow - logged) > 0.005)
       ) {
-        data.warnings.push(
+        (data.reviewIssues ??= []).push(
           "Check the snapshot and external flow log for " +
             point.date +
             ". Use 0 for a month without deposits or withdrawals.",

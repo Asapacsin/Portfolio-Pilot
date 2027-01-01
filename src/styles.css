@@ -407,6 +407,230 @@
   color: var(--ink);
   margin-top: 30px;
 }
+.strategy-dashboard .windows,
+.strategy-dashboard .period-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  background: #eff4ee;
+  border-radius: 8px;
+}
+.strategy-dashboard .windows button {
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #40584f;
+  padding: 7px 11px;
+}
+.strategy-dashboard .windows [aria-pressed="true"] {
+  color: white;
+  background: var(--green);
+}
+.strategy-dashboard .review .selected {
+  background: #eef8f3;
+}
+.strategy-dashboard .review td {
+  padding-block: 9px;
+}
+.strategy-dashboard .review td button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.strategy-dashboard .period-summary {
+  margin-top: 16px;
+  padding: 14px;
+  font-size: 13px;
+  justify-content: space-between;
+  color: #155748;
+}
+.strategy-dashboard .review h3 {
+  margin: 20px 0 8px;
+  font-size: 14px;
+}
+.strategy-dashboard .review article {
+  display: grid;
+  grid-template-columns: minmax(80px, 21%) 1fr;
+  gap: 14px;
+  font-size: 13px;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.strategy-dashboard .activity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+  font-size: 12px;
+  color: #51635d;
+}
+.strategy-dashboard .activity-grid strong {
+  display: block;
+  font-size: 18px;
+  color: var(--ink);
+}
+.strategy-dashboard .snapshot-notes {
+  border: none;
+  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 120px;
+  max-width: 330px;
+}
+.strategy-dashboard .snapshot-notes[open] {
+  width: min(330px, 70vw);
+}
+.strategy-dashboard .review {
+  container-type: inline-size;
+}
+.strategy-dashboard .stock-overview {
+  margin-block-start: 24px;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 22px;
+  overflow-wrap: anywhere;
+}
+.strategy-dashboard .stock-overview h3 {
+  margin: 0 0 3px;
+  font-size: 19px;
+}
+.strategy-dashboard .stock-overview .panel-title {
+  margin-bottom: 10px;
+  gap: 10px;
+}
+.strategy-dashboard .model-total {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: #51635d;
+}
+.strategy-dashboard .model-total strong {
+  font-size: 17px;
+  color: var(--ink);
+}
+.strategy-dashboard .stock-story {
+  margin: 14px 0;
+  line-height: 1.5;
+}
+.strategy-dashboard .stock-moves td {
+  font-size: 13px;
+}
+.strategy-dashboard .stock-moves td:last-child {
+  width: 100%;
+  white-space: normal;
+}
+.strategy-dashboard .stock-moves a {
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+.strategy-dashboard .stock-moves .advance {
+  color: var(--green);
+}
+.strategy-dashboard .stock-moves .decline {
+  color: #a44129;
+}
+.strategy-dashboard .stock-detail {
+  margin: 14px 0;
+}
+.strategy-dashboard .stock-detail > div:first-child,
+.strategy-dashboard .driver-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.strategy-dashboard .impact-bar {
+  background: #ecf0eb;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 8px 0 4px;
+}
+.strategy-dashboard .driver-links {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-block-start: 8px;
+  font-size: 11px;
+  column-gap: 18px;
+}
+@container (max-width: 410px) {
+  .strategy-dashboard .stock-moves :is(td, th) {
+    padding-inline: 4px;
+  }
+}
+.strategy-dashboard .interpretation {
+  margin-block-start: 20px;
+  border-block-start: 1px solid var(--line);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.strategy-dashboard .interpretation h3 {
+  font-size: 13px;
+  color: var(--green);
+}
+.strategy-dashboard .interpretation summary {
+  font-size: 13px;
+}
+.strategy-dashboard .next-check {
+  border-inline-start: 3px solid var(--green);
+  padding-inline-start: 16px;
+  margin-block-start: 18px;
+}
+.strategy-dashboard .next-check p {
+  margin-block: 3px 0;
+}
+.strategy-dashboard .interpretation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 14px;
+  margin-block: 16px;
+}
+.strategy-dashboard .interpretation-grid > div {
+  background: #eff7f1;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 16px;
+}
+.strategy-dashboard .interpretation-grid > div:last-child {
+  background: #faf4eb;
+}
+@container (max-width: 690px) {
+  .strategy-dashboard .years thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+  .strategy-dashboard .years tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    border-block-end: 1px solid var(--line);
+    align-items: center;
+    padding-block: 6px;
+  }
+  .strategy-dashboard .years td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 4px;
+    border: none;
+  }
+  .strategy-dashboard .years td:nth-child(2) {
+    grid-column: 2/-1;
+  }
+  .strategy-dashboard .years td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: #51635d;
+    font-size: 10px;
+  }
+}
+@container (max-width: 410px) {
+  .strategy-dashboard .years tbody tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .strategy-dashboard .history-chart svg {
   width: 100%;
   height: auto;
@@ -483,6 +707,7 @@ body {
   }
   .strategy-dashboard .side nav {
     display: flex;
+    flex-wrap: wrap;
     margin-top: 16px;
     gap: 5px;
   }
@@ -632,6 +857,111 @@ body {
 }
 .strategy-dashboard .panel-title {
   flex-wrap: wrap;
+}
+.strategy-dashboard .sale-stocks,
+.strategy-dashboard .fields.sale-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+}
+.strategy-dashboard .sale-stocks button {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  text-align: start;
+  padding: 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.strategy-dashboard .sale-stocks strong {
+  font-size: 16px;
+  margin-inline-end: 6px;
+}
+.strategy-dashboard .sale-stocks [aria-pressed="true"] {
+  border-color: var(--green);
+  background: #eff8f3;
+}
+.strategy-dashboard .sale-stocks .triggered {
+  background: #ffe5c6;
+  color: #834208;
+  font-size: 12px;
+  font-weight: 600;
+}
+.strategy-dashboard .sale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block-start: 18px;
+  font-size: 13px;
+}
+.strategy-dashboard .sale-stocks button::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 9px;
+  inset-block-start: 10px;
+  width: 15px;
+  height: 15px;
+  text-align: center;
+  line-height: 15px;
+  border: 1px solid #bfd0c7;
+  border-radius: 4px;
+}
+.strategy-dashboard .sale-stocks button[aria-pressed="true"]::after {
+  content: "✓";
+  color: white;
+  background: var(--green);
+}
+.strategy-dashboard .sale-stocks button > span:first-child {
+  padding-inline-end: 16px;
+}
+.strategy-dashboard .sale-fields strong {
+  display: block;
+  font-size: 20px;
+  color: var(--green);
+}
+.strategy-dashboard .fields.sale-row {
+  grid-template-columns: 65px minmax(132px, 1.3fr) repeat(4, minmax(0, 1fr));
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+  margin-block: 12px;
+}
+.strategy-dashboard .sale-row strong {
+  align-self: center;
+  font-size: 14px;
+}
+.strategy-dashboard .sale-row select {
+  display: block;
+  width: 100%;
+  margin-block-start: 6px;
+}
+.strategy-dashboard .trade-lines small {
+  max-width: 280px;
+  font-size: 12px;
+}
+@media (max-width: 1050px) {
+  .strategy-dashboard .fields.sale-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .strategy-dashboard .side nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .strategy-dashboard .sale-stocks,
+  .strategy-dashboard .fields.sale-row,
+  .strategy-dashboard .fields.sale-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .strategy-dashboard .sale-stocks button {
+    padding: 9px;
+  }
 }
 @media (max-width: 1100px) {
   .strategy-dashboard .settle {

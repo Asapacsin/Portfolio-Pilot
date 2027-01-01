@@ -17,26 +17,72 @@ export interface HistoryPoint {
   value: number;
   flow: number | null;
   returnRate: number | null;
+  sp500?: number | null;
+  nasdaq?: number | null;
+  notes?: { cell: string; label: string; text: string }[];
+}
+
+export interface ReviewEntry {
+  date: string;
+  subject: string;
+  action: string;
+  reason: string;
+  source: string;
+  fee: number | null;
+  fxCost: number | null;
+  rule: string;
 }
 
 export interface PortfolioData {
   source: string;
+  revision?: string;
+  commentary?: Record<string, import("./commentary").YearComment>;
+  stockPrices?: { date: string; prices: Record<string, number> }[];
   currency: string;
   positions: Position[];
   history: HistoryPoint[];
   warnings: string[];
   marketDate?: string | null;
-  deposits?: { date: string; amount: number }[];
+  deposits?: { date: string; amount: number; note?: string }[];
+  journal?: ReviewEntry[];
+  allocations?: { date: string; weights: Record<string, number> }[];
+  reviewIssues?: string[];
   performance?: { twr: number | null; moneyWeighted: number | null };
 }
 
 export interface StockRule {
   target: string;
+  trimTo?: string;
+  reviewAt?: string;
   ratio: string;
   ceiling: string;
   metric: "P/E" | "P/B";
 }
 export type Rules = Record<string, StockRule>;
+
+export function trimTarget(position: Position, rule: StockRule) {
+  return (
+    rule.trimTo ?? (position.symbol.toUpperCase() === "CORE" ? "40" : "30")
+  );
+}
+
+export function saleReview(rule: StockRule) {
+  const level = numberInput(rule.reviewAt ?? "");
+  const ratio = numberInput(rule.ratio);
+  if (!rule.reviewAt?.trim()) return "No alert";
+  if (!level || level < 0) return "Check level";
+  if (!ratio || ratio < 0) return "Check ratio";
+  return ratio >= level ? "Review now" : "Below level";
+}
+
+export function saleRuleError(position: Position, rule: StockRule) {
+  const target = numberInput(trimTarget(position, rule));
+  if (!target || target < 0 || target > 100)
+    return "Enter a trim weight above 0% and up to 100%. Use Sell all to exit.";
+  if (saleReview(rule) === "Check level")
+    return "Enter a positive review level or leave it blank.";
+  return "";
+}
 
 export function numberInput(value: string): number | null {
   const trimmed = value.trim();
@@ -168,12 +214,210 @@ export function funding(inputs: MonthlyInputs) {
   return { errors, budget, commission, settlement, available, paddedRate };
 }
 
+export function saleAccount(
+  data: PortfolioData,
+  inputs: MonthlyInputs,
+  cash: string,
+) {
+  const usd = data.currency === "USD";
+  const funds = funding({
+    ...monthlyDefaults,
+    usd: cash,
+    minimum: usd ? inputs.minimum : "0",
+    perShare: usd ? inputs.perShare : "0",
+    extra: usd ? inputs.extra : "0",
+  });
+  if (funds.errors.length)
+    return { error: "Check account cash and fee inputs." } as const;
+  let total = funds.budget;
+  for (const p of data.positions) {
+    if (p.units === 0) continue;
+    if (
+      p.quoteCurrency ||
+      !Number.isFinite(p.units) ||
+      p.units < 0 ||
+      !p.value ||
+      p.value < 0 ||
+      !Number.isFinite(p.value)
+    )
+      return {
+        error:
+          "Check all held units, prices and currencies before planning a sale.",
+      } as const;
+    total += p.value;
+  }
+  if (!Number.isSafeInteger(Math.round(total * 100)) || total <= 0)
+    return { error: "Check portfolio value." } as const;
+  return { total, cash: funds.budget, commission: funds.commission } as const;
+}
+
+export function previewSale(
+  account: ReturnType<typeof saleAccount>,
+  p: Position,
+  action: "trim" | "all",
+  targetText: string,
+) {
+  if (account.error !== undefined) return { error: account.error };
+  const { total, commission } = account;
+  const price = p.price;
+  if (
+    exclusion(p) ||
+    !price ||
+    price <= 0 ||
+    !Number.isFinite(price) ||
+    !(p.units > 0) ||
+    !p.value ||
+    Math.abs(p.value - price * p.units) > 0.005
+  )
+    return { error: "Check the selected holding and price." };
+  let shares = p.units;
+  if (action === "trim") {
+    const target = numberInput(targetText);
+    if (!target || target < 0 || target > 100)
+      return {
+        error: "Enter a weight above 0% and up to 100%. Use Sell all to exit.",
+      };
+    // Proceeds stay in the account. Only fees reduce the denominator.
+    const fits = (n: number) =>
+      (p.units - n) * price <= (target / 100) * (total - commission(n)) + 1e-9;
+    if (fits(0))
+      return { error: "Already at or below your target. No sale needed." };
+    let low = 1,
+      high = Math.ceil(p.units) - 1;
+    if (!Number.isSafeInteger(high) || high < 1 || !fits(high))
+      return {
+        error:
+          "A whole-share trim cannot reach this weight and keep a position. Raise the target or choose Sell all.",
+      };
+    while (low < high) {
+      const mid = low + Math.floor((high - low) / 2);
+      if (fits(mid)) high = mid;
+      else low = mid + 1;
+    }
+    shares = low;
+  }
+  const gross = shares * price;
+  const fee = commission(shares);
+  if (fee >= gross)
+    return { error: "Estimated fees would consume the sale proceeds." };
+  const remaining = p.units - shares;
+  return {
+    shares,
+    remaining,
+    gross,
+    fee,
+    net: gross - fee,
+    weight: (remaining * price) / (total - fee),
+    oneFewerWeight:
+      action === "trim" && shares > 1
+        ? ((remaining + 1) * price) / (total - commission(shares - 1))
+        : null,
+  };
+}
+
+export type SaleChoice = "suggest" | "hold" | "trim" | "all" | "buy";
+export type SaleChoices = Partial<Record<string, SaleChoice>>;
+
+export function batchSales(
+  account: ReturnType<typeof saleAccount>,
+  positions: Position[],
+  rules: Rules,
+  choices: SaleChoices,
+) {
+  if (account.error !== undefined) return { error: account.error };
+  const selected = positions.filter(
+    (p) =>
+      p.units > 0 &&
+      !exclusion(p) &&
+      Object.hasOwn(choices, p.id) &&
+      choices[p.id] &&
+      choices[p.id] !== "buy",
+  );
+  if (new Set(selected.map((p) => p.id)).size !== selected.length)
+    return { error: "Check duplicate holdings before planning sales." };
+
+  const { total, cash, commission } = account;
+  function decide(p: Position, otherFees: number) {
+    const choice = choices[p.id]!;
+    const rule = rules[p.id];
+    const target = trimTarget(p, rule);
+    const hold = (reason: string) => ({
+      stock: p,
+      shares: 0,
+      remaining: p.units,
+      gross: 0,
+      fee: 0,
+      net: 0,
+      oneFewerWeight: null,
+      reason,
+    });
+    if (choice === "hold") return hold("You chose to hold.");
+    let reason =
+      choice === "all"
+        ? "You chose a full exit."
+        : "You chose a trim to " + target + "%.";
+    if (choice === "suggest") {
+      const issue = saleRuleError(p, rule);
+      if (issue) return hold(issue);
+      const status = saleReview(rule);
+      if (status === "Check ratio")
+        return hold("Check the current " + rule.metric + " before selling.");
+      if (status === "Below level")
+        return hold(rule.metric + " is below your review level.");
+      reason =
+        (status === "Review now"
+          ? rule.metric + " reached your level. "
+          : "Weight only. ") +
+        "Above the " +
+        target +
+        "% target.";
+    }
+    const result = previewSale(
+      { total: total - otherFees, cash, commission },
+      p,
+      choice === "all" ? "all" : "trim",
+      target,
+    );
+    if (result.error !== undefined) return hold(result.error);
+    return { stock: p, ...result, reason };
+  }
+
+  // Each preview prices its own commission. Recheck all targets against the
+  // other orders' fees until every order uses the same final account value.
+  let fees = selected.map(() => 0);
+  for (let pass = 0; pass < selected.length + 32; pass++) {
+    const feeCents = fees.reduce((sum, fee) => sum + fee, 0);
+    const orders = selected.map((p, i) =>
+      decide(p, (feeCents - fees[i]) / 100),
+    );
+    const next = orders.map((order) => Math.round(order.fee * 100));
+    if (next.every((fee, i) => fee === fees[i])) {
+      const fee = feeCents / 100;
+      const gross = orders.reduce((sum, order) => sum + order.gross, 0);
+      const net = gross - fee;
+      const after = total - fee;
+      const lines = orders.map((order) => ({
+        ...order,
+        before: order.stock.value! / total,
+        weight: (order.stock.value! - order.gross) / after,
+      }));
+      return { lines, gross, fee, net, cashAfter: cash + net, after };
+    }
+    fees = next;
+  }
+  return {
+    error:
+      "The combined fees change which trims fit. Adjust a target or hold one of the selected stocks.",
+  };
+}
+
 export function calculatePlan(
   data: PortfolioData,
   rules: Rules,
   budgetText: string,
   fractional: boolean,
   monthly?: MonthlyInputs,
+  minimumAccount = 0,
 ) {
   const funds = monthly ? funding(monthly) : null;
   const errors: string[] = [...(funds?.errors ?? [])];
@@ -317,7 +561,7 @@ export function calculatePlan(
         basket.delete(p.id);
       }
     }
-    search(0, 0, 0, 0, 0);
+    search(0, 0, 0, minimumAccount, 0);
   }
   const totalAfterCash = gross - fees;
   const lines: PlanLine[] = candidates.map(({ p, target, gap, status }) => {
@@ -373,6 +617,104 @@ export function calculatePlan(
       : Math.max(0, (budget ?? 0) - spent),
     budget,
     totalAfterCash,
+  };
+}
+
+export function tradeBatch(
+  data: PortfolioData,
+  rules: Rules,
+  inputs: MonthlyInputs,
+  choices: SaleChoices,
+  includeBuys: boolean,
+  selectedOnly = false,
+) {
+  const usd = data.currency === "USD";
+  const funds = funding(usd ? inputs : { ...monthlyDefaults, usd: inputs.usd });
+  if (funds.errors.length) return { error: funds.errors.join(" ") };
+  const account = saleAccount(data, inputs, funds.budget.toFixed(2));
+  if (account.error !== undefined) return { error: account.error };
+  const sales = batchSales(account, data.positions, rules, choices);
+  if ("error" in sales) return { error: sales.error };
+  const selected = new Map(sales.lines.map((line) => [line.stock.id, line]));
+  const buyRules = { ...rules };
+  let minimumAccount = 0;
+  const positions = data.positions.map((p) => {
+    const sale = selected.get(p.id);
+    if (!includeBuys || sale || (selectedOnly && choices[p.id] !== "buy"))
+      buyRules[p.id] = { ...rules[p.id], target: "0" };
+    if (!sale?.shares) return p;
+    const value = sale.remaining * p.price!;
+    // Reserve enough portfolio value that later buy fees cannot undo a trim.
+    if (sale.remaining > 0)
+      minimumAccount = Math.max(
+        minimumAccount,
+        (value * 100) / Number(trimTarget(p, rules[p.id])),
+      );
+    return { ...p, units: sale.remaining, value };
+  });
+  const proceeds = down(sales.net);
+  const availableUSD = down((moneyInput(inputs.usd) ?? 0) + proceeds);
+  const buys = calculatePlan(
+    { ...data, positions },
+    buyRules,
+    availableUSD.toFixed(2),
+    false,
+    usd ? { ...inputs, usd: availableUSD.toFixed(2) } : undefined,
+    minimumAccount,
+  );
+  if (buys.errors.length) return { error: buys.errors.join(" ") };
+  const after = sales.after - buys.fees;
+  const lines = data.positions.flatMap((p, index) => {
+    const sale = selected.get(p.id);
+    const buy = buys.lines[index];
+    if (
+      !sale &&
+      (!includeBuys ||
+        exclusion(p) ||
+        (selectedOnly && choices[p.id] !== "buy") ||
+        (!p.units && !buy.target))
+    )
+      return [];
+    const sold = sale?.shares ?? 0;
+    const remaining = p.units - sold + buy.shares;
+    const rule = rules[p.id];
+    const reason =
+      sale?.reason ??
+      (buy.shares
+        ? rule.metric +
+          " below " +
+          rule.ceiling +
+          ". Room under " +
+          rule.target +
+          "%."
+        : buy.status);
+    const alternative =
+      sale?.oneFewerWeight != null
+        ? ((remaining + 1) * p.price!) /
+          (after + sale.fee - account.commission(sold - 1))
+        : null;
+    return [
+      {
+        stock: p,
+        reason,
+        sold,
+        bought: buy.shares,
+        remaining,
+        amount: sale?.gross ?? buy.amount,
+        fee: sale?.fee ?? buy.fee,
+        before: (p.value ?? 0) / account.total,
+        weight: ((p.value ?? 0) - (sale?.gross ?? 0) + buy.amount) / after,
+        alternative,
+      },
+    ];
+  });
+  return {
+    lines,
+    sales,
+    buys,
+    after,
+    fees: sales.fee + buys.fees,
+    cashLeft: buys.cashLeft,
   };
 }
 
