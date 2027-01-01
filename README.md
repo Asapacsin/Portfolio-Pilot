@@ -25,8 +25,10 @@ Plan monthly purchases or combine buys and sales in one batch. Enter local curre
 
 ## Start with Codex or Antigravity
 
-1. On this GitHub page, choose **Code → Download ZIP**. Unzip the download on your computer.
-2. Open **Codex** or **Google Antigravity**. Choose the unzipped folder containing this README and [AGENTS.md](AGENTS.md). That file gives the AI instructions for working with Portfolio Pilot.
+1. **[Download Portfolio Pilot (ZIP)](https://github.com/Asapacsin/Portfolio-Pilot/archive/refs/heads/main.zip)** and unzip it.
+2. Download and install **one** of these tools. Open the unzipped folder containing this README and [AGENTS.md](AGENTS.md), the instructions for the AI.
+   - **[Download ChatGPT Desktop for Codex](https://chatgpt.com/download/)** — sign in and select **Codex**.
+   - **[Download Google Antigravity](https://antigravity.google/download)** — choose the desktop version for your computer.
 3. Paste this message into the chat.
 
 > Read README.md and AGENTS.md. Help me start Portfolio Pilot on this computer using only the fictional demo. Check which tools are already installed and ask before installing anything missing. Give me the local link when the app is running. Then walk me through the $500 example and explain why the plan skips LEAF. Leave my personal files alone.
