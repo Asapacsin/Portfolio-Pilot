@@ -2,7 +2,9 @@
 
 Plan monthly purchases or combine buys and sales in one batch. Enter local currency, USD, or both to see which whole shares fit your targets, how much to exchange and what cash will remain after fees.
 
-[Quick start](#quick-start) · [Plan a batch](#plan-a-batch) · [Try the $500 example](#try-the-500-example) · [Import an Excel portfolio](#import-an-excel-portfolio)
+**AI is optional.** The dashboard calculates trades, weights and returns locally. For help updating Excel, researching price moves or writing short reviews, [use an AI agent](#use-an-ai-agent) such as Codex, Claude Code or Gemini CLI.
+
+[Quick start](#quick-start) · [AI workflow](#use-an-ai-agent) · [Plan a batch](#plan-a-batch) · [Try the $500 example](#try-the-500-example) · [Import an Excel portfolio](#import-an-excel-portfolio)
 
 [![Buy and sell suggestion showing a sale of three LEAF shares, purchases of one CORE and one WAVE, and $187 remaining](docs/screenshots/suggestion.jpg)](docs/screenshots/batch.jpg)
 
@@ -34,6 +36,38 @@ pnpm start
 ```
 
 Open [the local dashboard](http://127.0.0.1:4281). Keep the terminal open while using the app. Press Ctrl+C to stop it. After the first build, Windows users can also start the server by double-clicking **Run Demo.cmd**.
+
+## Use an AI agent
+
+Portfolio Pilot does not call an AI service, fetch live quotes or edit Excel. You can use an external agent for those tasks if it has the necessary tools and permissions. No AI account or API key is required to run the dashboard.
+
+| Task | Dashboard | Optional agent |
+| --- | --- | --- |
+| Plan trades | Calculates whole shares, fees and projected weights | Explains why a proposed trade fits or misses your rules |
+| Track performance | Calculates returns and XIRR when the records support them | Checks cash flows and flags missing balances |
+| Review decisions | Displays dated Excel notes and review entries | Researches public events and drafts a short explanation with sources |
+
+1. Start the dashboard using [Quick start](#quick-start). Open the repository in your agent and ask it to read [AGENTS.md](AGENTS.md). If the tool uses another instruction format, attach that file explicitly.
+2. Try the fictional example below first. For personal use, give the agent access only to a working copy of a [compatible workbook](#import-an-excel-portfolio) outside the repository. Review the agent’s data sharing settings first. A cloud agent may transmit the material you share.
+3. Review any proposed edits. After an approved update, recalculate and save the workbook in Excel. Choose **Open Excel** again and check **Performance → Investing activity** for dated Review Log entries. A chat response alone does not update the app.
+
+### Example prompts
+
+**Try the demo without sharing a workbook**
+
+> Read AGENTS.md and src/sample.ts. Using the default demo rules and $500 in USD cash, explain why the plan buys CORE and WAVE and skips LEAF. Reconcile the fees and remaining cash. Do not edit files.
+
+**Check a monthly update**
+
+> Read my working copy and the deposit records I supplied. Check for duplicate cash flows and missing account values. Show proposed cell changes before saving. Keep sale proceeds separate from deposits.
+
+**Explain performance**
+
+> For the latest measured year, give one sentence on the main portfolio driver and one short reason per stock. Use dated public sources for market events. Separate actual returns from estimates using current shares. Show me a proposed Review Log row before writing it.
+
+**Review a batch**
+
+> Use the trade preview I supplied. Compare holding, trimming and fully exiting the selected position. Show the shares left, total fees, cash remaining and final weights. Flag any missing prices or assumptions. Do not record a trade.
 
 ## Plan a batch
 
